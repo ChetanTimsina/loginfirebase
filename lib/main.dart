@@ -3,37 +3,28 @@ import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'pages/login_page.dart';
 import 'pages/home_page.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  runApp(const MyApp());
+
+  final prefs = await SharedPreferences.getInstance();
+  final savedEmail = prefs.getString('email');
+  runApp(MyApp(isLoggedIn: savedEmail != null));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final bool isLoggedIn;
+  const MyApp({Key? key, required this.isLoggedIn}) : super(key: key);
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Auth Demo',
-      theme: ThemeData(primarySwatch: Colors.indigo),
-      home: const EntryPoint(),
+      debugShowCheckedModeBanner: false,
+      title: 'Firebase Auth App',
+      theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
+      home: isLoggedIn ? const HomePage() : const LoginPage(),
     );
-  }
-}
-
-// EntryPoint checks auth state once and routes user immediately
-class EntryPoint extends StatelessWidget {
-  const EntryPoint({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      return const HomePage();
-    } else {
-      return const LoginPage();
-    }
   }
 }

@@ -1,126 +1,137 @@
 import 'package:flutter/material.dart';
-import '../services/auth_service.dart';
-import '../services/storage_service.dart';
-import 'home_page.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'signup_page.dart';
+import 'home_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
+
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final _email = TextEditingController();
-  final _pass = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
-  final _auth = AuthService();
-  final _store = StorageService();
-  bool _loading = false;
-  bool _remember = false;
-  String? _error;
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
+  bool loading = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _prefill();
-  }
+  Future<void> login() async {
+    final email = emailController.text.trim();
+    final password = passwordController.text.trim();
 
-  Future<void> _prefill() async {
-    final email = await _store.getEmail();
-    final remember = await _store.getRemember();
-    setState(() {
-      if (email != null) _email.text = email;
-      _remember = remember;
-    });
-    if (remember) {
-      final pwd = await _store.readPasswordSecure();
-      if (pwd != null) _pass.text = pwd;
+    if (email.isEmpty || password.isEmpty) {
+      _showSnack("Please fill all fields");
+      return;
     }
-  }
 
-  Future<void> _login() async {
-    setState(() {
-      _error = null;
-    });
-    if (!_formKey.currentState!.validate()) return;
-    setState(() => _loading = true);
+    setState(() => loading = true);
     try {
-      await _auth.signIn(_email.text.trim(), _pass.text);
-      await _store.saveEmail(_email.text.trim());
-      await _store.setRemember(_remember);
-      if (_remember) await _store.savePasswordSecure(_pass.text);
-      Navigator.of(
-        context,
-      ).pushReplacement(MaterialPageRoute(builder: (_) => const HomePage()));
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('email', email);
+
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const HomePage()),
+        );
+      }
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = _mapFirebaseError(e));
-    } catch (e) {
-      setState(() => _error = e.toString());
+      _showSnack(e.message ?? "Login failed");
     } finally {
-      setState(() => _loading = false);
+      setState(() => loading = false);
     }
   }
 
-  String _mapFirebaseError(FirebaseAuthException e) {
-    switch (e.code) {
-      case 'user-not-found':
-        return 'No user found for that email.';
-      case 'wrong-password':
-        return 'Wrong password — try again.';
-      case 'invalid-email':
-        return 'Email address is invalid.';
-      case 'user-disabled':
-        return 'This account has been disabled.';
-      default:
-        return 'Auth error: ${e.message}';
-    }
-  }
+  void _showSnack(String msg) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Login')),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              if (_error != null)
-                Text(_error!, style: const TextStyle(color: Colors.red)),
-              TextFormField(
-                controller: _email,
-                decoration: const InputDecoration(labelText: 'Email'),
-                validator:
-                    (v) => (v == null || v.isEmpty) ? 'Email required' : null,
-              ),
-              TextFormField(
-                controller: _pass,
-                decoration: const InputDecoration(labelText: 'Password'),
-                obscureText: true,
-                validator:
-                    (v) =>
-                        (v == null || v.isEmpty) ? 'Password required' : null,
-              ),
-              Row(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              Color.fromARGB(255, 0, 0, 0),
+              Color.fromARGB(255, 0, 0, 0),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(30),
+            child: SingleChildScrollView(
+              child: Column(
                 children: [
-                  Checkbox(
-                    value: _remember,
-                    onChanged: (v) => setState(() => _remember = v ?? false),
+                  const Text(
+                    "Welcome Back!",
+                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
                   ),
-                  const Text('Remember me'),
+                  const SizedBox(height: 30),
+                  TextField(
+                    controller: emailController,
+                    decoration: InputDecoration(
+                      labelText: "Email",
+                      filled: true,
+                      fillColor: Colors.white.withOpacity(0.1),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  TextField(
+                    controller: passwordController,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: "Password",
+                      filled: true,
+                      fillColor: Colors.white.withOpacity(0.1),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 30),
+                  ElevatedButton(
+                    onPressed: loading ? null : login,
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 50),
+                      backgroundColor: Colors.blueAccent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                    child:
+                        loading
+                            ? const CircularProgressIndicator(
+                              color: Colors.white,
+                            )
+                            : const Text(
+                              "Login",
+                              style: TextStyle(fontSize: 18),
+                            ),
+                  ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed:
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const SignUpPage()),
+                        ),
+                    child: const Text("Don't have an account? Sign Up"),
+                  ),
                 ],
               ),
-              const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: _loading ? null : _login,
-                child:
-                    _loading
-                        ? const CircularProgressIndicator(color: Colors.white)
-                        : const Text('Login'),
-              ),
-            ],
+            ),
           ),
         ),
       ),
